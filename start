@@ -1,0 +1,157 @@
+Main.cpp
+#include <iostream>
+#include <fstream>
+#include "PRICE.h"
+#include "Qsort.h"
+
+using namespace std;
+
+const int m = 17; 
+
+int hashTable[m][2];
+void initHashTable()
+{
+    for (int i = 0; i < m; i++)
+    {
+        hashTable[i][0] = -1;  // ключ
+        hashTable[i][1] = -1;  // индекс записи
+    }
+}
+int hashFunc(const char* tovar)
+{
+    int sum = 0;
+    int len = strlen(tovar);
+    for (int i = 0; i < len; i++)
+        sum += (unsigned char)tovar[i];
+
+    // Среднеарифметическое = сумма / количество символов
+    int key = sum / len;
+
+    return key;   // потом возьмём key % m
+}
+
+int hashWithProbing(int key, int i)
+{
+    return (key + i * i) % m;
+}
+
+void createHashTable(PRICE* arr, int n)
+{
+    initHashTable();
+    for (int i = 0; i < n; i++)
+    {
+        int key = hashFunc(arr[i].getTovar());
+        int j, ii = 0;
+        while (1)
+        {
+            j = hashWithProbing(key, ii);
+            if (hashTable[j][1] == -1) break;
+            ii++;
+            if (ii >= m)
+            {
+                cout << "Hash-tablitsa zapolnena!" << endl;
+                return;
+            }
+        }
+        hashTable[j][0] = key;
+        hashTable[j][1] = i;  // сохраняем индекс в массиве
+    }
+}
+
+
+int searchHash(const char* tovar, PRICE* arr)
+{
+    int key = hashFunc(tovar);
+    int ii = 0, j;
+    while (ii < m)
+    {
+        j = hashWithProbing(key, ii);
+        if (hashTable[j][1] == -1) return -1;  // не найдено
+        // Сравниваем названия (на случай коллизии)
+        if (strcmp(arr[hashTable[j][1]].getTovar(), tovar) == 0)
+            return hashTable[j][1];  // найден индекс
+        ii++;
+    }
+    return -1;
+}
+
+int main()
+{
+    // ЧТЕНИЕ ИЗ ТЕКСТОВОГО ФАЙЛА
+    ifstream in("text.txt");
+
+    if (!in)
+    {
+        cout << "Oshibka: ne udalos otkrit text.txt" << endl;
+        return 1;
+    }
+
+    PRICE arr[8];
+    int n = 0;
+
+    while (n < 8 && in >> arr[n])
+        n++;
+
+    in.close();
+
+    if (n == 0)
+    {
+        cout << "Fail pust ili ne soderzhit dannyh." << endl;
+        return 1;
+    }
+ 
+    cout << "========== DO SORTIROVKI ==========" << endl;
+    for (int i = 0; i < n; i++)
+        cout << arr[i] << endl;
+    qsort(arr, n, sizeof(PRICE), comparePrice);
+    cout << "\n========== POSLE SORTIROVKI ==========" << endl;
+    for (int i = 0; i < n; i++)
+        cout << arr[i] << endl;
+
+    // 5. ЗАПИСЬ В ДВОИЧНЫЙ ФАЙЛ
+    ofstream out("tovary.bin", ios::binary);
+    out.write((char*)arr, n * sizeof(PRICE));
+    out.close();
+    cout << "\nDannye zapisany v dvoychnyi fail 'tovary.bin'" << endl;
+
+    createHashTable(arr, n);
+    cout << "\n========== HASH-TABLITSA ==========" << endl;
+    for (int i = 0; i < m; i++)
+    {
+        cout << "[" << i << "] key = " << hashTable[i][0]
+            << ", index = " << hashTable[i][1];
+        if (hashTable[i][1] != -1)
+            cout << " -> " << arr[hashTable[i][1]];
+        cout << endl;
+    }
+
+    // ХЕШ-ПОИСК (не читает весь файл)
+    char search[30];
+    cout << "\nVvedite nazvanie tovara dlya poiska: ";
+    cin >> search;
+
+    int idx = searchHash(search, arr);
+
+    if (idx != -1)
+    {
+        cout << "\nNayden v hash-tablitse, zapis #" << idx << endl;
+
+        // Прямой доступ к записи в двоичном файле
+        ifstream fin("tovary.bin", ios::binary);
+        fin.seekg(idx * sizeof(PRICE), ios::beg);
+
+        PRICE found;
+        fin.read((char*)&found, sizeof(PRICE));
+        fin.close();
+
+        cout << "========== NAYDENO (iz binarnogo fayla) ==========" << endl;
+        cout << found << endl;
+    }
+    else
+    {
+        cout << "\nTovar s nazvaniem '" << search << "' ne nayden." << endl;
+    }
+
+    cout << "\nProgramma zavershena." << endl;
+    return 0;
+}
